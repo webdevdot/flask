@@ -370,7 +370,15 @@ class SecureCookieSessionInterface(SessionInterface):
             return
 
         expires = self.get_expiration_time(app, session)
-        val = self.get_signing_serializer(app).dumps(dict(session))  # type: ignore[union-attr]
+        serializer = self.get_signing_serializer(app)
+
+        if serializer is None:
+            raise RuntimeError(
+                "The session is unavailable because no secret key was set. "
+                "Set the SECRET_KEY configuration variable."
+            )
+
+        val = serializer.dumps(dict(session))
         response.set_cookie(
             name,
             val,
