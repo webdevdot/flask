@@ -297,6 +297,10 @@ def abort(code: int | BaseResponse, *args: t.Any, **kwargs: t.Any) -> t.NoReturn
     """
     if (ctx := _cv_app.get(None)) is not None:
         ctx.app.aborter(code, *args, **kwargs)
+        raise RuntimeError(
+            f"The aborter did not raise for code {code!r}. Custom aborters"
+            " must always raise an exception."
+        )
 
     _wz_abort(code, *args, **kwargs)
 
@@ -679,4 +683,13 @@ class _CollectErrors:
             if sys.version_info >= (3, 11):
                 raise BaseExceptionGroup(message, self.errors)  # noqa: F821
             else:
-                raise self.errors[0]
+                if len(self.errors) == 1:
+                    raise self.errors[0]
+
+                details = "\n".join(
+                    f"  [{i + 1}] {type(e).__name__}: {e}"
+                    for i, e in enumerate(self.errors)
+                )
+                raise RuntimeError(
+                    f"{message} ({len(self.errors)} errors):\n{details}"
+                ) from self.errors[0]
