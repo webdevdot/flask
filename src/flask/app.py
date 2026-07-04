@@ -4,6 +4,7 @@ import collections.abc as cabc
 import inspect
 import os
 import sys
+import threading
 import typing as t
 import weakref
 from datetime import timedelta
@@ -343,6 +344,19 @@ class Flask(App):
         # the app's commands to another CLI tool.
         self.cli.name = self.name
 
+        self._first_request_lock = threading.Lock()
+
+        if self.should_ignore_error is not None:
+            import warnings
+
+            warnings.warn(
+                "The 'should_ignore_error' method is deprecated and will"
+                " be removed in Flask 3.3. Handle errors as needed in"
+                " teardown handlers instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+
         # Add a static route using the provided static_url_path, static_host,
         # and static_folder if there is a configured static_folder.
         # Note we do this without checking if static_folder exists.
@@ -355,11 +369,21 @@ class Flask(App):
             # Use a weakref to avoid creating a reference cycle between the app
             # and the view function (see #3761).
             self_ref = weakref.ref(self)
+
+            def _static_view(**kw: t.Any) -> t.Any:
+                app = self_ref()
+                if app is None:
+                    raise RuntimeError(
+                        "The application was garbage collected before the"
+                        " static file view could be called."
+                    )
+                return app.send_static_file(**kw)
+
             self.add_url_rule(
                 f"{self.static_url_path}/<path:filename>",
                 endpoint="static",
                 host=static_host,
-                view_func=lambda **kw: self_ref().send_static_file(**kw),  # type: ignore
+                view_func=_static_view,
             )
 
     def get_send_file_max_age(self, filename: str | None) -> int | None:
@@ -996,18 +1020,10 @@ class Flask(App):
 
         .. versionadded:: 0.7
         """
-        if not self._got_first_request and self.should_ignore_error is not None:
-            import warnings
-
-            warnings.warn(
-                "The 'should_ignore_error' method is deprecated and will"
-                " be removed in Flask 3.3. Handle errors as needed in"
-                " teardown handlers instead.",
-                DeprecationWarning,
-                stacklevel=1,
-            )
-
-        self._got_first_request = True
+        if not self._got_first_request:
+            with self._first_request_lock:
+                if not self._got_first_request:
+                    self._got_first_request = True
 
         try:
             request_started.send(self, _async_wrapper=self.ensure_sync)

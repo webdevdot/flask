@@ -467,7 +467,7 @@ class AppContext:
 
         ctx = _cv_app.get(None)
 
-        if ctx is None or self._cv_token is None:
+        if ctx is None:
             raise RuntimeError(
                 f"Cannot pop this context ({self!r}), there is no active context."
             )
