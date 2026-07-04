@@ -177,6 +177,12 @@ class Config(dict):  # type: ignore[type-arg]
                 # If an intermediate dict does not exist, create it.
                 if part not in current:
                     current[part] = {}
+                elif not isinstance(current[part], dict):
+                    raise ValueError(
+                        f"Key collision: '{part}' is already set to a non-dict"
+                        f" value ({current[part]!r}), cannot use it as a"
+                        " namespace for nested env var keys."
+                    )
 
                 current = current[part]
 
