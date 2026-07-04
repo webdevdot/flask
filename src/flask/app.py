@@ -305,7 +305,14 @@ class Flask(App):
                     stacklevel=2,
                 )
                 setattr(cls, method.__name__, remove_ctx(method))
-                setattr(Flask, method.__name__, add_ctx(base_method))
+                # Save the original Flask base method before any wrapping so
+                # multiple subclasses don't accumulate nested add_ctx layers.
+                original_attr = f"_original_{method.__name__}"
+                original = getattr(Flask, original_attr, None)
+                if original is None:
+                    original = base_method
+                    setattr(Flask, original_attr, original)
+                setattr(Flask, method.__name__, add_ctx(original))
 
     def __init__(
         self,
